@@ -5,8 +5,8 @@ freedom mechanical system from a simulated impact-hammer test, using FFT
 peak detection, the logarithmic decrement and the half-power bandwidth
 method, and validating the estimates against theory.
 
-**Interactive showcase:** https://m0hit-tvm.github.io/fir-noise-filter/#p2
-(plain-language walkthrough with live charts).
+**Interactive showcase:** https://m0hit-tvm.github.io/fir-noise-filter/hammer-test/
+(plain-language walkthrough with live charts; source in `docs/`).
 
 ![Result](plots/modal_id.png)
 
