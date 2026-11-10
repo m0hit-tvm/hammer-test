@@ -1,89 +1,95 @@
-# Hammer test: mechanical vibration + DSP interview problem
+# Hammer test: modal identification of a mass-spring-damper
 
-A complete, self-contained Python solution to an entry-level DSP / mechanical interview problem, written to be read aloud in an interview with the key formulas in comments.
+Estimating the natural frequency and damping ratio of a single-degree-of-
+freedom mechanical system from a simulated impact-hammer test, using FFT
+peak detection, the logarithmic decrement and the half-power bandwidth
+method, and validating the estimates against theory.
 
-## Setup and run
+**Interactive showcase:** https://m0hit-tvm.github.io/fir-noise-filter/#p2
+(plain-language walkthrough with live charts).
+
+![Result](plots/modal_id.png)
+
+## Overview
+
+| | |
+|---|---|
+| Model | `m x'' + c x' + k x = F(t)` with m = 2 kg, k = 8000 N/m, c = 6 N·s/m |
+| Theory | f_n = 10.07 Hz, ζ = 0.0237, Q = 1/(2ζ) ≈ 21 |
+| Excitation | 2 ms half-sine hammer pulse, 50 N peak |
+| Measurement | Acceleration at 2000 Hz with 10 % (of ring-down amplitude) white noise |
+| Estimates | f_n from FFT: 10.07 Hz. ζ from log decrement: 0.0235. ζ from half-power: 0.0238 |
+
+All estimates fall within about 1 % of the true values.
+
+## Run it
 
 ```bash
 pip install -r requirements.txt
 python hammer_test_modal_id.py
 ```
 
-The script prints the results and saves a plot to `plots/modal_id.png`.
+The script prints the theoretical parameters, each estimate with the data it
+was derived from, a true-versus-estimated summary and the FRF amplification,
+and saves `plots/modal_id.png`.
 
-## Problem: Modal identification of a mass-spring-damper from a hammer test
+## Method
 
-### Statement
-
-A machine part behaves as a single-degree-of-freedom system
-
-```
-m x'' + c x' + k x = F(t),     m = 2 kg,  k = 8000 N/m,  c = 6 N s/m
-```
-
-It is hit with an impact hammer (2 ms half-sine pulse, 50 N peak) and the
-acceleration is recorded at `fs = 2000 Hz` with sensor noise.
-
-1. Compute the theoretical natural frequency `f_n`, damping ratio `zeta`
-   and damped frequency `f_d`.
-2. Simulate the measured acceleration by numerically integrating the ODE and
-   adding noise.
-3. Estimate `f_n` from the FFT of the ring-down.
-4. Estimate `zeta` by (a) logarithmic decrement and (b) half-power bandwidth.
-5. Compute the analytical receptance FRF `X/F` and relate its resonant
-   amplification to `Q = 1/(2 zeta)`.
-
-### How the program solves it
-
-* Theory: `omega_n = sqrt(k/m)`, `zeta = c / (2 sqrt(k m))`,
-  `omega_d = omega_n sqrt(1 - zeta^2)`. Numerically: `f_n = 10.07 Hz`,
-  `zeta = 0.0237`.
-* The ODE is written as a first-order state `[x, v]` and integrated with
-  `solve_ivp` using a small max step so the short hammer pulse is resolved.
-  Acceleration is recovered from the equation of motion.
-* FFT: the record is zero-padded 8x to interpolate the peak. No window is
-  applied because a ring-down decays to zero by itself; a Hann window would
-  widen the peak and bias the half-power estimate.
-* Log decrement: the signal is smoothed with a zero-phase Butterworth
-  low-pass, peaks are found with a minimum spacing of 80 % of the expected
-  period, and `ln(peak)` is fitted against peak number by least squares.
-  `delta = -slope`, `zeta = delta / sqrt(4 pi^2 + delta^2)`.
-* Half-power: `zeta = (f2 - f1) / (2 f_n)` where f1 and f2 are the -3 dB
-  points of the FFT peak, found with linear interpolation between bins.
-* Both estimates land within about 1-2 % of the true damping ratio.
-
-### Questions an interviewer may ask (and short answers)
-
-1. **What is the natural frequency and why does it matter?** The frequency
-   at which the undamped system oscillates freely, `sqrt(k/m)`. Forcing the
-   system near it causes resonance: the response is amplified by about
-   `Q = 1/(2 zeta)`, which is 21x in this example.
-2. **Difference between `f_n` and `f_d`?** Damping lowers the free
-   oscillation frequency by `sqrt(1 - zeta^2)`. For light damping (2 %) the
-   difference is negligible, which is why the FFT peak is a good `f_n`
+1. **Theory.** `ω_n = sqrt(k/m)`, `ζ = c / (2 sqrt(k m))`,
+   `ω_d = ω_n sqrt(1 − ζ²)`.
+2. **Simulation.** The equation of motion is written as a first-order state
+   `[x, v]` and integrated with `solve_ivp` using a small maximum step so the
+   2 ms pulse is resolved. Acceleration is recovered from the equation of
+   motion and sensor noise is added, scaled to the ring-down amplitude rather
+   than the much larger impact spike.
+3. **Natural frequency.** The ring-down is zero-padded 8x and its FFT peak is
+   located. No window is applied, because a decaying signal is already its
+   own window and a Hann window would widen the peak and bias the damping
    estimate.
-3. **Why is a hammer impact a good excitation?** A short pulse has a flat
-   spectrum over a wide band, so it excites all modes at once and the
-   free-decay response contains the modal information directly.
-4. **Why was the record length increased to 6 s?** Frequency resolution is
-   `1/T`. The half-power bandwidth is `2 zeta f_n = 0.48 Hz`; a 2 s record
-   gives 0.5 Hz bins, too coarse to resolve it. Zero padding interpolates
-   the spectrum but does not add resolution; only a longer record does.
-5. **When does the half-power method fail?** When damping is high (the
-   formula assumes `zeta << 1`), when modes are close together so their
-   peaks overlap, or when the record is too short.
-6. **Why smooth before picking peaks for the log decrement?** Noise creates
-   false local maxima. A zero-phase low-pass removes them without shifting
-   the peaks in time, and fitting all peaks instead of using only the first
-   and last averages the remaining noise.
-7. **Why is `fs = 2000 Hz` more than enough?** The response is at 10 Hz. The
-   high rate was chosen to resolve the 2 ms pulse; for the ring-down alone a
-   few hundred Hz would be fine. Always keep at least a factor of 2.5 over
-   the highest frequency of interest after the anti-alias filter.
-8. **How would you convert acceleration to displacement?** Divide the
-   spectrum by `-(2 pi f)^2`, or integrate twice in time after high-pass
-   filtering to remove drift from DC offset and low-frequency noise.
-9. **What is the FRF and how is it measured?** `H(f) = X(f)/F(f)`, the
-   ratio of response spectrum to force spectrum. In a test it is estimated
-   as `S_xf / S_ff` (the H1 estimator) with averaging, and a coherence
-   function close to 1 confirms a good measurement.
+4. **Damping, logarithmic decrement.** The signal is smoothed with a
+   zero-phase Butterworth low-pass, peaks are detected with a minimum spacing
+   of 80 % of the expected period, and `ln(peak)` is fitted against peak
+   number by least squares over the contiguous run of peaks that sit above
+   the noise floor. `δ = −slope`, `ζ = δ / sqrt(4π² + δ²)`.
+5. **Damping, half-power bandwidth.** `ζ = (f₂ − f₁) / (2 f_n)` where f₁ and
+   f₂ are the −3 dB points of the FFT peak, found by linear interpolation
+   between bins.
+6. **Frequency response.** The receptance `H(f) = 1 / (k − m ω² + j c ω)` is
+   evaluated analytically and its resonant amplification is compared with
+   `Q = 1/(2ζ)`.
+
+## Design notes
+
+* **Why an impact test.** A short pulse has a flat spectrum over a wide
+  band, so a single hit excites every mode at once and the free-decay
+  response carries the modal parameters directly.
+* **Natural versus damped frequency.** Damping lowers the free-oscillation
+  frequency by `sqrt(1 − ζ²)`. At 2 % damping the difference is below
+  0.03 %, so the FFT peak is a valid estimate of f_n.
+* **Record length and resolution.** Frequency resolution is `1/T`. The
+  half-power bandwidth is `2 ζ f_n ≈ 0.48 Hz`; a 2 s record gives 0.5 Hz
+  bins, too coarse to resolve it, so the record is 6 s. Zero padding
+  interpolates the spectrum but adds no resolution; only a longer record
+  does.
+* **Limits of the half-power method.** It assumes light damping (`ζ ≪ 1`),
+  well-separated modes and a record long enough for the decay to complete.
+* **Robust peak picking.** Noise creates false local maxima. The zero-phase
+  pre-filter removes them without shifting peaks in time, the spacing
+  constraint is derived from the FFT estimate rather than hard-coded, and a
+  least-squares fit over many peaks averages out the remaining noise. The
+  run of peaks is cut at the first one that falls below 20 % of the initial
+  peak so the fit never includes noise-dominated samples.
+* **Sample rate.** 2000 Hz is far above what the 10 Hz response needs; it
+  was chosen to resolve the 2 ms pulse. For the ring-down alone a few hundred
+  hertz, with an anti-alias filter, would suffice.
+* **From acceleration to displacement.** Divide the spectrum by `−(2π f)²`,
+  or integrate twice in time after high-pass filtering to remove drift.
+* **Measured FRFs in practice.** On real hardware the FRF is estimated as
+  `S_xf / S_ff` (the H1 estimator) with averaging over several hits, and a
+  coherence function near 1 confirms the measurement quality.
+
+## Companion project
+
+[fir-noise-filter](https://github.com/m0hit-tvm/fir-noise-filter): FIR
+low-pass filtering of a noisy sensor signal, and the host of the interactive
+showcase page.

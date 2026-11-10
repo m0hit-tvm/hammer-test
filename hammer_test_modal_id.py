@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Problem 2 (Mechanical + DSP): Identify a mass-spring-damper from a hammer test.
+Hammer test: modal identification of a mass-spring-damper from an impact test.
 
 Scenario
 --------
